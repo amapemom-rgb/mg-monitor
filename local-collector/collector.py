@@ -810,7 +810,23 @@ def collect(only_products=None, only_sources=None):
             global REGION_WARNINGS
             REGION_WARNINGS = check_regions(regions)
 
-            ctx.close()
+            # Chrome закрываем штатной командой, а не убийством процесса.
+            # При принудительном завершении он может не успеть записать куки
+            # на диск, и всё, что наработано за сеанс, теряется. Похоже, именно
+            # так весь октябрь слетали регион Ozon и вход в кабинет продавца:
+            # человек выставлял их вручную и закрывал окно правильно, а первый
+            # же автоматический прогон убивал Chrome и терял сессию.
+            # stop_chrome в finally остаётся запасным вариантом.
+            try:
+                ctx.new_cdp_session(page).send("Browser.close")
+                print("Chrome закрыт штатно", flush=True)
+            except Exception as e:
+                print(f"Штатно закрыть Chrome не удалось ({e}), закрываю принудительно",
+                      flush=True)
+                try:
+                    ctx.close()
+                except Exception:
+                    pass
     finally:
         # закрываем Chrome в любом случае — и при успехе, и при сбое посреди сбора,
         # чтобы окно не висело на экране до следующего запуска
